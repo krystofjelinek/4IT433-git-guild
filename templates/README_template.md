@@ -1,56 +1,44 @@
-# <Název projektu> — tým XX
+# <Project name> — Team XX
 
-Jedna až dvě věty: co projekt dělá, pro koho a v jakém nástroji.
+One or two sentences: what the project does, for whom and in which tool.
 
-## Stav
+## Team
 
-| Milník | Stav | Poznámka |
+| Role | Member |
+|---|---|
+| Tech lead (architecture, conventions, review) | |
+| Internal data ingest | |
+| External data ingest | |
+| Silver (cleaning, data dictionary) | |
+| DataOps and governance | |
+
+## Status
+
+| Milestone | Status | Note |
 |---|---|---|
-| 1 – <název milníku> | ✅ / 🟡 / ⬜ | |
+| 1 – <milestone name> | ✅ / 🟡 / ⬜ | |
 | 2 – … | ⬜ | |
 
-## Prostředí
+## Environment
 
-| Položka | Hodnota |
+| Item | Value |
 |---|---|
 | Workspace (DEV) | `<workspace>` |
 | Lakehouse | `lh_team_XX` |
-| Zdroj (workspace / databáze / schéma) | `<workspace>` / `<databáze>` / `<schéma>` |
-| Git větev pro vývoj | `dev` (do `main` jen přes Pull Request) |
-| Složka ve repozitáři | `fabric/` |
+| Source (workspace / database / schema) | `<workspace>` / `<database>` / `<schema>` |
+| Development branch | `dev` |
 
-## Architektura
+## Architecture
 
+```mermaid
+flowchart LR
+    src[(<source>)] -- pl_bronze_load --> bronze[bronze_*]
+    bronze -- nb_silver_transform --> silver[silver_*]
 ```
-<zdroj>          ──pl_bronze_load──▶ bronze_* ──nb_silver_transform──▶ silver_*
-                                         │                                 │
-                                         └────────── ops_run_log ◀─────────┘
-```
 
-Krátce: proč tento nástroj (pipeline / notebook) a proč tento režim zápisu.
+One or two sentences: why this tool (pipeline / notebook) and why this write mode.
 
-## Konvence
-
-| Co | Pravidlo | Příklad |
-|---|---|---|
-| Notebook | `nb_<vrstva>_<akce>` | `nb_silver_transform` |
-| Pipeline | `pl_<vrstva>_<akce>` | `pl_bronze_load` |
-| Tabulka | `<vrstva>_<zdroj>`, malá písmena | `bronze_orders`, `silver_orders` |
-| Provozní tabulka | `ops_<co>` | `ops_run_log` |
-| Sloupec | malá písmena, podtržítka | `order_id` |
-| Technický sloupec | začíná `_`, časy v UTC | `_loaded_at` |
-| Commit | `<vrstva>: <co se změnilo>` | `bronze: načtení všech tabulek` |
-
-### Technické sloupce
-
-| Sloupec | Vrstva | Význam |
-|---|---|---|
-| `_loaded_at` | Bronze (přenáší se do Silver) | Čas načtení ze zdroje (UTC) |
-| `_processed_at` | Silver | Čas zpracování do Silver (UTC) |
-| `_run_id` | Silver | ID běhu, spojuje řádek se záznamem v `ops_run_log` |
-| `_source_table` | Silver | Tabulka, ze které řádek vznikl |
-
-## Struktura repozitáře
+## Repository structure
 
 ```
 fabric/
@@ -58,101 +46,64 @@ fabric/
   pl_bronze_load.DataPipeline/
   nb_bronze_validation.Notebook/
   nb_silver_transform.Notebook/
+Templates/
+CHANGELOG.md
 README.md
 ```
 
-Osobní pokusy a ukázky z hodin nepatří do `fabric/` ve větvi `dev`.
+Personal experiments and class demos do not belong in `fabric/` on the `dev` branch.
 
-## Datové zdroje a licence
+## Conventions
 
-U každého zdroje uveďte vlastníka, odkaz na data, licenci/podmínky použití a způsob přístupu.
+| What | Rule | Example |
+|---|---|---|
+| Notebook | `nb_<layer>_<action>` | `nb_silver_transform` |
+| Pipeline | `pl_<layer>_<action>` | `pl_bronze_load` |
+| Table | `<layer>_<source>`, lowercase | `bronze_orders`, `silver_orders` |
+| Column | lowercase, underscores | `order_id` |
+| Technical column | starts with `_`, times in UTC | `_loaded_at` |
 
-| Zdroj | Data / tabulky | Odkaz | Licence a podmínky | Způsob přístupu |
+## Data layers
+
+### Bronze
+
+- **Source:** …
+- **Tool:** pipeline / notebook, and why.
+- **Mode:** full load, Overwrite. A repeated run creates no duplicates because …
+- **Changes:** none, only `_loaded_at`.
+
+Exceptions (technical type conversions only):
+
+| Source table | Column | Source type | Stored as | Reason |
 |---|---|---|---|---|
 | | | | | |
 
-## Bronze – načtení
+Validation (`nb_bronze_validation`, date: YYYY-MM-DD):
 
-- **Zdroj:** …
-- **Nástroj:** pipeline / notebook a proč.
-- **Režim:** full load, Overwrite. Opakované spuštění nevytvoří duplicity, protože …
-- **Úpravy:** žádné, jen `_loaded_at`.
-- **Výjimky:** technické převody typů (např. `time` → text) s důvodem.
-
-### Kontrola počtů
-
-Spočítáno v notebooku `nb_bronze_validation`, datum: …
-
-| Zdrojová tabulka | Bronze tabulka | Počet ve zdroji | Počet v Bronze | Rozdíl |
+| Source table | Bronze table | Source count | Bronze count | Difference |
 |---|---|---:|---:|---:|
 | | | | | |
 
-## Silver – pravidla čištění
+### Silver
 
-Společná pravidla (platí pro všechny tabulky):
-- názvy sloupců malými písmeny s podtržítky,
-- data jako `date` / `timestamp`, částky jako `decimal(p,s)`,
-- řádky se nemažou potichu; při chybě notebook skončí chybou.
+Common rules (apply to all tables):
 
-Pravidla po tabulkách:
+- column names lowercase with underscores,
+- dates as `date` / `timestamp`, amounts as `decimal(p,s)`,
+- rows are never dropped silently; on a data problem the notebook fails.
 
-| Tabulka | Klíč | Převody typů | Chybějící hodnoty | Duplicity | Nesmyslné hodnoty |
+Rules per table:
+
+| Table | Key | Type conversions | Missing values | Duplicates | Invalid values |
 |---|---|---|---|---|---|
-| `silver_<tabulka>` | `<klíč>` | … | co se našlo → rozhodnutí | … | … |
+| `silver_<table>` | `<key>` | … | what was found → decision | … | … |
 
-## Kvalita dat a logování
+## Security
 
-- Každý běh notebooku zapíše řádek za tabulku do `ops_run_log`
-  (run_id, tabulka, stav, počty řádků, čas, chyba).
-- Kontroly kvality, které běží: …
-- Kde najít poslední běh:
-  ```sql
-  SELECT TOP 20 * FROM dbo.ops_run_log ORDER BY started_at DESC;
-  ```
+- No secrets or environment IDs in code. Secrets are stored in Azure Key Vault.
+- Personal data: which columns, and how they are handled.
+- Who has which role in the workspace.
 
-## Průběžný sběr dat a kapacita
+## Use of AI
 
-- **Interval / frekvence sběru:** …
-- **Zdůvodnění frekvence a spotřeby kapacity:** …
-- **Omezení zdroje nebo kapacity:** …
-
-## Jak spustit
-
-1. …
-2. Parametry notebooku:
-
-| Parametr | Výchozí | Význam |
-|---|---|---|
-| `lakehouse_name` | `lh_team_XX` | Cílový lakehouse |
-| `tables` | prázdné = všechny | Seznam tabulek oddělený čárkou |
-| `run_id` | z pipeline | ID běhu |
-| `dry_run` | `False` | Jen kontrola, bez zápisu |
-
-## Bezpečnost a přístupy
-
-- V kódu nejsou žádné tajné údaje ani ID prostředí. Citlivé hodnoty jsou ve Fabric Variable Library s omezenými oprávněními; její hodnoty se nesmí dostat do synchronizovaného Gitu.
-- Osobní údaje: které sloupce, jak se s nimi zachází.
-- Kdo má jakou roli ve workspace.
-
-## Git workflow
-
-- Fabric commituje do `dev` přes panel Source control.
-- Do `main` jen přes Pull Request z `dev`, schvaluje jiný člen týmu než autor.
-
-## Známá omezení a otevřené úlohy
-
-- …
-
-## Tým
-
-| Role | Člen |
-|---|---|
-| Tech lead (architektura, konvence, review) | |
-| Ingest interních dat | |
-| Ingest externích dat | |
-| Silver (čištění, datový slovník) | |
-| DataOps a governance | |
-
-## Použití AI
-
-Uveďte použité nástroje, k čemu byly použity a jak tým ověřil jejich výstupy. Pokud AI použita nebyla, uveďte to.
+Which tools were used, for what, and that the team verified the results.
