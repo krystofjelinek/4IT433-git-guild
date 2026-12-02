@@ -1,34 +1,25 @@
-# <Project name> — Team XX
+# <Název projektu> — Tým XX
 
-One or two sentences: what the project does, for whom and in which tool.
+Jedna až dvě věty: co projekt dělá, pro koho a v jakém nástroji.
 
-## Team
+## Tým a role
 
-| Role | Member |
+| Role | Člen |
 |---|---|
-| Tech lead (architecture, conventions, review) | |
-| Internal data ingest | |
-| External data ingest | |
-| Silver (cleaning, data dictionary) | |
-| DataOps and governance | |
+| Tech lead (architektura, konvence, review) | |
+| Ingest interních dat | |
+| Ingest externích dat | |
+| Silver (čištění, datový slovník) | |
+| DataOps a governance | |
 
-## Status
+## Stav
 
-| Milestone | Status | Note |
+| Milník | Stav | Poznámka |
 |---|---|---|
-| 1 – <milestone name> | ✅ / 🟡 / ⬜ | |
+| 1 – <název milníku> | ✅ / 🟡 / ⬜ | |
 | 2 – … | ⬜ | |
 
-## Environment
-
-| Item | Value |
-|---|---|
-| Workspace (DEV) | `<workspace>` |
-| Lakehouse | `lh_team_XX` |
-| Source (workspace / database / schema) | `<workspace>` / `<database>` / `<schema>` |
-| Development branch | `dev` |
-
-## Architecture
+## Architektura
 
 ```mermaid
 flowchart LR
@@ -36,9 +27,15 @@ flowchart LR
     bronze -- nb_silver_transform --> silver[silver_*]
 ```
 
-One or two sentences: why this tool (pipeline / notebook) and why this write mode.
+Jedna až dvě věty: proč tento nástroj (pipeline / notebook) a proč tento režim zápisu.
 
-## Repository structure
+| Položka | Hodnota |
+|---|---|
+| Workspace (DEV) | `<workspace>` |
+| Lakehouse | `lh_team_XX` |
+| Vývojová větev | `dev` |
+
+### Struktura repozitáře
 
 ```
 fabric/
@@ -51,59 +48,125 @@ CHANGELOG.md
 README.md
 ```
 
-Personal experiments and class demos do not belong in `fabric/` on the `dev` branch.
+Osobní pokusy a ukázky z výuky do `fabric/` na větvi `dev` nepatří.
 
-## Conventions
+### Konvence pojmenování
 
-| What | Rule | Example |
+| Co | Pravidlo | Příklad |
 |---|---|---|
 | Notebook | `nb_<layer>_<action>` | `nb_silver_transform` |
 | Pipeline | `pl_<layer>_<action>` | `pl_bronze_load` |
-| Table | `<layer>_<source>`, lowercase | `bronze_orders`, `silver_orders` |
-| Column | lowercase, underscores | `order_id` |
-| Technical column | starts with `_`, times in UTC | `_loaded_at` |
+| Tabulka | `<layer>_<source>`, malá písmena | `bronze_orders`, `silver_orders` |
+| Sloupec | malá písmena, podtržítka | `order_id` |
+| Technický sloupec | začíná `_`, časy v UTC | `_loaded_at` |
 
-## Data layers
+## Ingest
+
+### Datové zdroje a licence
+
+| Zdroj | Typ | Odkaz | Licence | Jak často načítáme |
+|---|---|---|---|---|
+| Fabric SQL | interní | – | – | jednou |
+| `<external source>` | externí | <URL> | <licence> | … |
+
+U každého externího zdroje musí být licence a odkaz.
+
+### Průběžný sběr a kapacita
+
+| Zdroj | Interval | Proč tento interval |
+|---|---|---|
+| `<source>` | např. 1× denně | kompromis mezi detailem dat a spotřebou kapacity |
+
+- Spotřeba kapacity: kolik CU spotřebuje jeden běh a jak to hlídáme.
+- Údržba Delta tabulek: jak často slučujeme malé soubory.
+- Co se načítá, je v tabulce `ops_ingest_config`; každé načtení je v logu `ops_ingest_log`.
+
+## Datové vrstvy
 
 ### Bronze
 
-- **Source:** …
-- **Tool:** pipeline / notebook, and why.
-- **Mode:** full load, Overwrite. A repeated run creates no duplicates because …
-- **Changes:** none, only `_loaded_at`.
+- **Zdroj:** …
+- **Nástroj:** pipeline / notebook a proč.
+- **Režim:** plné načtení, Overwrite. Opakovaný běh nevytvoří duplicity, protože …
+- **Změny:** žádné, jen `_loaded_at`.
 
-Exceptions (technical type conversions only):
+Výjimky (jen technické převody typů):
 
-| Source table | Column | Source type | Stored as | Reason |
+| Zdrojová tabulka | Sloupec | Typ ve zdroji | Uloženo jako | Důvod |
 |---|---|---|---|---|
 | | | | | |
 
-Validation (`nb_bronze_validation`, date: YYYY-MM-DD):
+#### Kontrola počtů řádků
 
-| Source table | Bronze table | Source count | Bronze count | Difference |
+Notebook `nb_bronze_validation`, datum: YYYY-MM-DD.
+
+| Zdrojová tabulka | Tabulka Bronze | Počet ve zdroji | Počet v Bronze | Rozdíl |
 |---|---|---:|---:|---:|
 | | | | | |
 
+#### Odchylky od standardu Bronze
+
+| Pravidlo | Co děláme jinak | Proč | Kdo z gildy schválil |
+|---|---|---|---|
+| `<B…>` | | | |
+
 ### Silver
 
-Common rules (apply to all tables):
+Silver se řídí standardem gildy Silver: <odkaz na standard>.
 
-- column names lowercase with underscores,
-- dates as `date` / `timestamp`, amounts as `decimal(p,s)`,
-- rows are never dropped silently; on a data problem the notebook fails.
+#### Pravidla čištění
 
-Rules per table:
+Společná pravidla (platí pro všechny tabulky):
 
-| Table | Key | Type conversions | Missing values | Duplicates | Invalid values |
+- názvy sloupců malými písmeny s podtržítky,
+- data jako `date` / `timestamp`, částky jako `decimal(p,s)`,
+- řádky se nikdy tiše nezahazují; při problému v datech notebook skončí chybou.
+
+Pravidla pro jednotlivé tabulky:
+
+| Tabulka | Klíč | Převody typů | Chybějící hodnoty | Duplicity | Neplatné hodnoty |
 |---|---|---|---|---|---|
-| `silver_<table>` | `<key>` | … | what was found → decision | … | … |
+| `silver_<table>` | `<key>` | … | co jsme našli → rozhodnutí | … | … |
 
-## Security
+#### Kvalita dat (DQ)
 
-- No secrets or environment IDs in code. Secrets are stored in Azure Key Vault.
-- Personal data: which columns, and how they are handled.
-- Who has which role in the workspace.
+Řádek, který nesplní pravidlo, jde do tabulky `quarantine_<table>`, ne pryč.
 
-## Use of AI
+| Pravidlo | Tabulka | Co kontroluje | Kam jde chybný řádek |
+|---|---|---|---|
+| `<rule_id>` | `silver_<table>` | např. klíč není prázdný | `quarantine_<table>` |
 
-Which tools were used, for what, and that the team verified the results.
+Výsledky posledního běhu: `<DQ report / tabulka s výsledky>`.
+
+#### Volby, předpoklady a odchylky
+
+- **Vybrané otázky DPP:** čísla otázek a proč.
+- **Klíče mezi tabulkami:** jak se tabulky propojují.
+
+| Typ | Co | Proč |
+|---|---|---|
+| volba / předpoklad / odchylka | např. data pokrývají jen 7 měsíců, recidivistu počítáme za celé období | |
+
+## Bezpečnost a osobní údaje
+
+- V kódu nejsou tajné údaje ani ID prostředí. Tajné údaje jsou uložené v Azure Key Vault.
+
+### Klasifikace sloupců
+
+| Tabulka | Sloupec | Třída (osobní / interní / veřejné) |
+|---|---|---|
+| | | |
+
+### Matice rolí
+
+| Role | Role ve workspace | Co vidí |
+|---|---|---|
+| např. analytik | Viewer | Silver bez osobních údajů |
+
+### Maskování a pseudonymizace
+
+Které sloupce se pseudonymizují nebo maskují, jak a jak jsme ověřili, že analytik osobní údaje nevidí.
+
+## Použití AI
+
+Které nástroje jsme použili, k čemu, a že tým výsledky ověřil.

@@ -4,24 +4,24 @@
 
 ### Changed
 
-- **Breaking:** <change that breaks existing usage> ([`abc1234`](https://github.com/<owner>/<repo>/commit/abc1234)) (<Author>)
-- <Imperative verb + what changed> ([#12](https://github.com/<owner>/<repo>/pull/12)) (<Author>)
+- **Breaking:** <změna, která rozbije dosavadní použití> ([`abc1234`](https://github.com/<owner>/<repo>/commit/abc1234)) (<Autor>)
+- <Sloveso v infinitivu + co se změnilo> ([#12](https://github.com/<owner>/<repo>/pull/12)) (<Autor>)
 
 ### Added
 
-- <Add …> ([`def5678`](https://github.com/<owner>/<repo>/commit/def5678)) (<Author>, <Author>)
+- <Přidat …> ([`def5678`](https://github.com/<owner>/<repo>/commit/def5678)) (<Autor>, <Autor>)
 
 ### Removed
 
-- <Remove …> ([`0a1b2c3`](https://github.com/<owner>/<repo>/commit/0a1b2c3)) (<Author>)
+- <Odstranit …> ([`0a1b2c3`](https://github.com/<owner>/<repo>/commit/0a1b2c3)) (<Autor>)
 
 ### Fixed
 
-- <Fix …> ([#15](https://github.com/<owner>/<repo>/pull/15)) (<Author>)
+- <Opravit …> ([#15](https://github.com/<owner>/<repo>/pull/15)) (<Autor>)
 
 ## [1.0.0] - YYYY-MM-DD
 
-_First release._
+_První vydání._
 
 [1.1.0]: https://github.com/<owner>/<repo>/releases/tag/v1.1.0
 
