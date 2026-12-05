@@ -7,7 +7,7 @@ target-version = "py312"
 line-length = 200
 
 # Objekty, které Fabric v notebooku vytvoří sám. Bez nich hlásí Ruff F821 (nedefinovaný název).
-builtins = ["spark", "sc", "notebookutils", "mssparkutils", "display"]
+builtins = ["notebookutils", "display"]
 
 [lint]
 # Výchozí sada Ruffu: syntaktické chyby, nedefinované a nepoužité názvy, zjevné chyby.

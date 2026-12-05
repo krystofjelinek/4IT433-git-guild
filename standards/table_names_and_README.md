@@ -12,9 +12,10 @@ Pravidla jsou v jednom konfiguračním souboru `.github/pr-checks.toml`. Změnu 
 
 | Zápis | Příklad |
 |---|---|
-| PySpark | `.saveAsTable("bronze_platba")`, `.toTable(...)`, `.tableName(...)` |
+| Python zápis tabulky | `.saveAsTable("bronze_platba")`, `.toTable(...)`, `.tableName(...)` |
 | Zápis do složky Tables | `.save("Tables/bronze_platba")` |
-| SQL v Pythonu | `spark.sql("CREATE TABLE bronze_platba ...")` |
+| Delta Lake zápis přes Python | `write_deltalake(".../Tables/dbo/bronze_platba", data)` |
+| SQL API v Pythonu | `.sql("CREATE TABLE bronze_platba ...")` |
 | SQL buňka | `CREATE [OR REPLACE] TABLE ...`, `CREATE MATERIALIZED LAKE VIEW ...` |
 
 **Pravidla.**

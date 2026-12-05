@@ -5,7 +5,7 @@ Při každém Pull Requestu do `main` spustí workflow `.github/workflows/pr-che
 | Kontrola | Nástroj | Co hlídá | Neprojde, když |
 |---|---|---|---|
 | Gitleaks | [gitleaks-action](https://github.com/gitleaks/gitleaks-action) | API klíče, tokeny a hesla v kódu i v historii commitů v PR | najde tajný údaj |
-| Ruff (lint notebooků) | [Ruff](https://docs.astral.sh/ruff/) | Python a PySpark v `fabric/**/notebook-content.py` | syntaktická chyba, nedefinovaný nebo nepoužitý název |
+| Ruff (lint notebooků) | [Ruff](https://docs.astral.sh/ruff/) | Python v `fabric/**/notebook-content.py` | syntaktická chyba, nedefinovaný nebo nepoužitý název |
 | Názvy tabulek | `.github/scripts/check_table_names.py` | prefix vrstvy `bronze_`/`silver_` a tvar názvu | viz [standard názvů tabulek a sekcí README](table_names_and_README.md) |
 | Povinné sekce README | `.github/scripts/check_readme_sections.py` | že README má všechny povinné sekce a jsou vyplněné | viz [standard názvů tabulek a sekcí README](table_names_and_README.md) |
 
@@ -15,7 +15,7 @@ Ruff, názvy tabulek a README běží jen v repozitáři squadu, tedy tam, kde j
 
 Nastavení je v `.github/ruff.toml`. Používáme výchozí pravidla Ruffu (`E4`, `E7`, `E9`, `F`), délku řádku nehlídáme.
 
-Fabric v notebooku sám vytvoří objekty `spark`, `sc`, `notebookutils`, `mssparkutils` a `display`. Ruff je proto bere jako vestavěné a nehlásí je jako nedefinované.
+Fabric v notebooku sám vytvoří objekty `notebookutils` a `display`. Ruff je proto bere jako vestavěné a nehlásí je jako nedefinované. Transformace používají běžné Python knihovny.
 
 Lokálně si kontrolu spustíte z kořene repozitáře:
 
