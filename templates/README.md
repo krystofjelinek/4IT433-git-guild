@@ -25,7 +25,7 @@ Píše se česky. Krátce: tabulky a odrážky, žádné vyprávění historie
 | Stav | Jeden řádek na milník: ✅ hotovo, 🟡 rozpracováno, ⬜ nezačato |
 | Architektura | Mermaid diagram toku dat, proč tento nástroj a režim zápisu, prostředí (workspace, Lakehouse, větev) |
 | ↳ Struktura repozitáře | Strom složky `fabric/` a soubory v kořeni |
-| ↳ Konvence pojmenování | Pravidla pojmenování |
+| ↳ Konvence pojmenování | Pravidla pojmenování. Pro načítání do Bronze používejte `nb_bronze_<zdroj>` pro notebook a `pl_bronze_<zdroj>` pro pipeline. |
 | Ingest | Odkud a jak často data načítáme |
 | ↳ Datové zdroje a licence | Každý zdroj s odkazem, licencí a frekvencí načítání |
 | ↳ Průběžný sběr a kapacita | Intervaly načítání, jejich zdůvodnění spotřebou kapacity, konfigurace a log ingestu |

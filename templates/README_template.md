@@ -56,6 +56,8 @@ Osobní pokusy a ukázky z výuky do `fabric/` na větvi `dev` nepatří.
 |---|---|---|
 | Notebook | `nb_<layer>_<action>` | `nb_silver_transform` |
 | Pipeline | `pl_<layer>_<action>` | `pl_bronze_load` |
+| Notebook pro načítání do Bronze | `nb_bronze_<zdroj>` | `nb_bronze_openmeteo` |
+| Pipeline pro načítání do Bronze | `pl_bronze_<zdroj>` | `pl_bronze_openmeteo` |
 | Tabulka | `<layer>_<source>`, malá písmena | `bronze_orders`, `silver_orders` |
 | Sloupec | malá písmena, podtržítka | `order_id` |
 | Technický sloupec | začíná `_`, časy v UTC | `_loaded_at` |
