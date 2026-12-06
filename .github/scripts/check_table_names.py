@@ -3,8 +3,9 @@
 Projde všechny notebook-content.py ve složce s Fabric položkami a najde místa,
 kde notebook vytváří nebo zapisuje tabulku:
 
-  Python / PySpark   .saveAsTable("x"), .toTable("x"), .tableName("x"),
-                     .save("Tables/x"), spark.sql("CREATE TABLE x ...")
+  Python API         .saveAsTable("x"), .toTable("x"), .tableName("x"),
+                     .save("Tables/x"), write_deltalake(".../Tables/x", data),
+                     SQL API .sql("CREATE TABLE x ...")
   SQL buňky (%%sql)  CREATE [OR REPLACE] TABLE x, CREATE MATERIALIZED LAKE VIEW x
 
 U každého názvu ověří:
@@ -62,8 +63,32 @@ def normalize(name: str) -> str:
 
 
 def table_from_path(path: str) -> str:
-    """Tables/bronze_x nebo Tables/dbo/bronze_x → bronze_x"""
-    return path.rstrip("/").split("/")[-1]
+    """Cesta k tabulce, včetně OneLake URL, → název tabulky."""
+    path = path.rstrip("/")
+    tables_marker = re.search(r"(?:^|/)Tables/", path, re.IGNORECASE)
+    if tables_marker:
+        path = path[tables_marker.end():]
+    return path.split("/")[-1]
+
+
+def delta_table_path_candidate(node: ast.AST, assigns: dict[str, list[ast.AST]],
+                               line: int) -> Candidate:
+    """Vytvoří kandidáta pro write_deltalake; z cesty vyčte statický prefix/název."""
+    lit = literal_prefix(node)
+    if lit:
+        kind, path = lit
+        if not re.search(r"(?:^|/)Tables/", path, re.IGNORECASE):
+            return Candidate(line, "unknown", path, "write_deltalake() cesta")
+        name = table_from_path(path)
+        if kind == "prefix":
+            return Candidate(line, "prefix", name.split("{…}")[0], "write_deltalake()")
+        return Candidate(line, "literal", name, "write_deltalake()")
+    if isinstance(node, ast.Name) and node.id in assigns:
+        candidates = [delta_table_path_candidate(value, assigns, line) for value in assigns[node.id]]
+        if candidates and all(c.kind != "unknown" for c in candidates):
+            return candidates[0]
+        return Candidate(line, "unknown", node.id, "write_deltalake() cesta")
+    return resolve(node, assigns, line, "write_deltalake()")
 
 
 # ---------------------------------------------------------------- Python (AST)
@@ -116,7 +141,16 @@ def scan_python(tree: ast.AST) -> list[Candidate]:
     assigns = collect_assignments(tree)
     found: list[Candidate] = []
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Name) and node.func.id == "write_deltalake":
+            line = node.lineno
+            path_arg = node.args[0] if node.args else next(
+                (k.value for k in node.keywords if k.arg in ("table_or_uri", "table_uri", "path")), None)
+            if path_arg is not None:
+                found.append(delta_table_path_candidate(path_arg, assigns, line))
+            continue
+        if not isinstance(node.func, ast.Attribute):
             continue
         method = node.func.attr
         line = node.func.end_lineno or node.lineno   # řádek s .saveAsTable(), ne začátek řetězu
@@ -125,7 +159,10 @@ def scan_python(tree: ast.AST) -> list[Candidate]:
         if arg is None:
             continue
 
-        if method in WRITE_METHODS:
+        if method == "write_deltalake":
+            found.append(delta_table_path_candidate(arg, assigns, line))
+
+        elif method in WRITE_METHODS:
             found += resolve(arg, assigns, line, f".{method}()")
 
         elif method == "save":
@@ -139,13 +176,13 @@ def scan_python(tree: ast.AST) -> list[Candidate]:
             lit = literal_prefix(arg)
             if lit and lit[0] == "literal":
                 for m in SQL_CREATE_RE.finditer(lit[1]):
-                    found.append(Candidate(line, "literal", normalize(m.group(1)), "spark.sql(CREATE ...)"))
+                    found.append(Candidate(line, "literal", normalize(m.group(1)), "Python SQL API .sql(CREATE ...)"))
             elif isinstance(arg, ast.JoinedStr):
                 text = "".join(p.value if isinstance(p, ast.Constant) else "{…}" for p in arg.values)
                 for m in SQL_CREATE_RE.finditer(text):
                     name = normalize(m.group(1))
                     kind = "prefix" if "{…}" in name else "literal"
-                    found.append(Candidate(line, kind, name.split("{…}")[0], "spark.sql(f\"CREATE ...\")"))
+                    found.append(Candidate(line, kind, name.split("{…}")[0], "Python SQL API .sql(f\"CREATE ...\")"))
     return found
 
 
@@ -155,6 +192,10 @@ def scan_regex_fallback(text: str) -> list[Candidate]:
     for i, line in enumerate(text.splitlines(), 1):
         for m in re.finditer(r"\.(saveAsTable|toTable|tableName)\(\s*[\"']([^\"']+)[\"']", line):
             found.append(Candidate(i, "literal", m.group(2), f".{m.group(1)}()"))
+        for m in re.finditer(r"\bwrite_deltalake\(\s*[\"']([^\"']+)[\"']", line):
+            path = m.group(1)
+            if re.search(r"(?:^|/)Tables/", path, re.IGNORECASE):
+                found.append(Candidate(i, "literal", table_from_path(path), "write_deltalake()"))
     return found
 
 
