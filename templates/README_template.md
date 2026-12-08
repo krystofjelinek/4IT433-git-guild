@@ -60,7 +60,7 @@ Osobní pokusy a ukázky z výuky do `fabric/` na větvi `dev` nepatří.
 | Pipeline pro načítání do Bronze | `pl_bronze_<zdroj>` | `pl_bronze_openmeteo` |
 | Tabulka | `<layer>_<source>`, malá písmena | `bronze_orders`, `silver_orders` |
 | Sloupec | malá písmena, podtržítka | `order_id` |
-| Technický sloupec | začíná `_`, časy v UTC | `_loaded_at` |
+| Technický sloupec | začíná `_`, časy v UTC | `_source`, `_ingested_at`, `_run_id`; u tabulky načítané víc než jednou i `_snapshot_date` |
 
 ## Ingest
 
@@ -81,7 +81,7 @@ U každého externího zdroje musí být licence a odkaz.
 
 - Spotřeba kapacity: kolik CU spotřebuje jeden běh a jak to hlídáme.
 - Údržba Delta tabulek: jak často slučujeme malé soubory.
-- Co se načítá, je v tabulce `ops_ingest_config`; každé načtení je v logu `ops_ingest_log`.
+- Co se načítá, je v tabulce `meta_ingest_config`; každé načtení je v logu `meta_ingest_log`.
 
 ## Datové vrstvy
 
@@ -89,8 +89,8 @@ U každého externího zdroje musí být licence a odkaz.
 
 - **Zdroj:** …
 - **Nástroj:** pipeline / notebook a proč.
-- **Režim:** plné načtení, Overwrite. Opakovaný běh nevytvoří duplicity, protože …
-- **Změny:** žádné, jen `_loaded_at`.
+- **Režim:** do Bronze jen přidáváme, nic nepřepisujeme ani nemažeme. Opakovaný běh doplní jen to, co chybí. Jednorázový zdroj se znovu nenačte.
+- **Změny:** žádné, data jsou kopie zdroje. Přidáváme jen technické sloupce.
 
 Výjimky (jen technické převody typů):
 
@@ -122,7 +122,8 @@ Společná pravidla (platí pro všechny tabulky):
 
 - názvy sloupců malými písmeny s podtržítky,
 - data jako `date` / `timestamp`, částky jako `decimal(p,s)`,
-- řádky se nikdy tiše nezahazují; při problému v datech notebook skončí chybou.
+- řádky se nikdy tiše nezahazují: řádek, který nesplní pravidlo kvality, jde do karantény (viz Kvalita dat),
+- technická chyba (nedostupný zdroj, chybějící tabulka) notebook zastaví.
 
 Pravidla pro jednotlivé tabulky:
 

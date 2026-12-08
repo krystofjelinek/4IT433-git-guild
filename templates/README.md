@@ -11,7 +11,7 @@ V changelogu zůstávají anglicky i prvky, které určuje standard: nadpis `# C
 |---|---|---|
 | [`README_template.md`](README_template.md) | `README.md` v kořeni repozitáře | Popis projektu, prostředí, vrstvy a tým |
 | [`CHANGELOG_template.md`](CHANGELOG_template.md) | `CHANGELOG.md` v kořeni repozitáře | Historie verzí podle [Common Changelog](https://common-changelog.org/) |
-| [`notebook_template.ipynb`](notebook_template.ipynb) | `nb_<layer>_<action>.Notebook` ve Fabric | Python notebook v pořadí parametry → příprava → zpracování → souhrn |
+| [`notebook_template.ipynb`](notebook_template.ipynb) | `nb_<layer>_<action>.Notebook` ve Fabric | Python notebook v pořadí importy → parametry → příprava → zpracování → souhrn |
 
 ## README
 
@@ -127,10 +127,11 @@ Obecná šablona pro každý Python notebook (transformace, kontrola, profilová
 | Sekce | Obsah |
 |---|---|
 | Hlavička | Účel, vrstva, vstup, výstup, co ho spouští, vlastník, jak ho spustit |
-| 1. Parametry | Buňka parametrů: hodnoty, které se mění mezi běhy nebo prostředími |
-| 2. Příprava | Importy, konfigurace, připojení; ID se zjistí až za běhu |
-| 3. Zpracování | Vlastní logika notebooku v tolika buňkách, kolik je potřeba; při jakémkoli problému v datech vyhodit chybu |
-| 4. Souhrn | Co notebook udělal; `notebook.exit`, když ho spouští pipeline |
+| 1. Importy | Všechny importy, před buňkou parametrů (jinak Ruff hlásí E402) |
+| 2. Parametry | Buňka parametrů: hodnoty, které se mění mezi běhy nebo prostředími |
+| 3. Příprava | Konfigurace, připojení; ID se zjistí až za běhu |
+| 4. Zpracování | Vlastní logika notebooku v tolika buňkách, kolik je potřeba; při jakémkoli problému v datech vyhodit chybu |
+| 5. Souhrn | Co notebook udělal; `notebook.exit`, když ho spouští pipeline |
 
 **Jak ji použít:** ve Fabric workspace zvolte *Import* → *Notebook* → *From this computer*, vyberte
 `notebook_template.ipynb`, přejmenujte ho na `nb_<layer>_<action>`, připojte Lakehouse a vyplňte ho.
