@@ -25,7 +25,7 @@
 *Reviewer musí před schválením projít následující body. Reviewer nesmí být autor PR.*
 
 ### 1. Architektura a vrstvy (Data Engineering)
-- [ ] **Bronze vrstva:** Data jsou 1:1 se zdrojem, append-only, obsahují technický sloupec `_loaded_at` (příp. `_source`, `_run_id`).
+- [ ] **Bronze vrstva:** Data jsou věrnou kopií zdroje, append-only a každý řádek obsahuje `_source`, `_ingested_at` a `_run_id`; tabulky načítané víc než jednou mají navíc `_snapshot_date`.
 - [ ] **Silver vrstva:** Sloupce jsou ve formátu `snake_case`, správně otypované (datum, decimal), ošetřeny nekorektní hodnoty a je zachována historie (SCD2/snapshot) dle potřeby.
 - [ ] **Idempotence & Duplicity:** Běh notebooku/pipeline je opakovatelný bez vzniku duplicitních záznamů.
 - [ ] **Kapacita a výkon:** Kód zbytečně neplýtvá Fabric kapacitou (odfiltrování zbytečných dat, přiměřená velikost clusteru/session, absence nekonečných smyček či real-time streamingu).

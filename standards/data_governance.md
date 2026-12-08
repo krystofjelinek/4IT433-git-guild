@@ -11,7 +11,7 @@
 
 ## 2. Ochrana osobních údajů a pseudonymizace
 
-- **Bronze:** věrná kopie zdroje v režimu append-only s technickými sloupci `_source`, `_ingested_at`, `_run_id` a případně `_snapshot_date` a `_observed_at`. Přístup je omezen na oprávněné role; role Viewer sama o sobě nezaručuje skrytí Bronze.
+- **Bronze:** věrná kopie zdroje v režimu append-only. Každá bronze tabulka má v každém řádku vyplněné technické sloupce `_source`, `_ingested_at` a `_run_id`; tabulka načítaná víc než jednou má navíc vyplněný `_snapshot_date`. Časy jsou v UTC. `_observed_at` standard Bronze nevyžaduje. Přístup je omezen na oprávněné role; role Viewer sama o sobě nezaručuje skrytí Bronze.
 - **Silver:** transformace probíhají v Python notebooku s běžnými Python knihovnami. Citlivé PII se pseudonymizuje (například hashováním se solí pro zachování vazeb mezi tabulkami), případně se omezí nebo zamaskuje tak, aby analytik citlivé osobní údaje neviděl.
 - **Validace:** ověřuje se, že PII nejsou v Silver nekontrolovaně vystavené.
 

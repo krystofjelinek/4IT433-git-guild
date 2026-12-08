@@ -6,9 +6,9 @@
 # Kde hledat definice Fabric položek (složka propojená s workspace).
 scan_dir = "fabric"
 
-# Povolené prefixy podle vrstvy. bronze_ a silver_ jsou ze zadání guildy.
-# log_ je návrh pro technické tabulky (log běhů); o jeho přijetí rozhoduje guilda.
-allowed_prefixes = ["bronze_", "silver_", "log_"]
+# Povolené prefixy. meta_ingest_ je pro log a konfiguraci podle standardu Bronze.
+# log_ zůstává pro ostatní technické tabulky podle pravidel guildy.
+allowed_prefixes = ["bronze_", "silver_", "log_", "meta_ingest_"]
 
 # Celý název tabulky: jen malá písmena, číslice a podtržítka.
 name_pattern = "^[a-z][a-z0-9_]*$"

@@ -20,7 +20,7 @@ Pravidla jsou v jednom konfiguračním souboru `.github/pr-checks.toml`. Změnu 
 
 **Pravidla.**
 
-1. Název začíná prefixem vrstvy: `bronze_`, `silver_`. Prefix `log_` pro technické tabulky (log běhů) je návrh, o kterém rozhodne guilda.
+1. Název začíná prefixem vrstvy `bronze_` nebo `silver_`. Technické tabulky pro ingest používají podle standardu Bronze názvy `meta_ingest_log` a `meta_ingest_config`; jiné technické tabulky mohou mít prefix `log_` podle rozhodnutí guildy.
 2. Název obsahuje jen malá písmena, číslice a podtržítka.
 3. Schéma a lakehouse v názvu se ignorují: `lh_team_25.dbo.silver_platba` se posuzuje jako `silver_platba`.
 
