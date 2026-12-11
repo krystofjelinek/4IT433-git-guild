@@ -12,6 +12,7 @@ V changelogu zůstávají anglicky i prvky, které určuje standard: nadpis `# C
 | [`README_template.md`](README_template.md) | `README.md` v kořeni repozitáře | Popis projektu, prostředí, vrstvy a tým |
 | [`CHANGELOG_template.md`](CHANGELOG_template.md) | `CHANGELOG.md` v kořeni repozitáře | Historie verzí podle [Common Changelog](https://common-changelog.org/) |
 | [`notebook_template.ipynb`](notebook_template.ipynb) | `nb_<layer>_<action>.Notebook` ve Fabric | Python notebook v pořadí importy → parametry → příprava → zpracování → souhrn |
+| [`notebook_silver_transform_template.ipynb`](notebook_silver_transform_template.ipynb) | `nb_silver_<entity>` ve Fabric | Bronze → Silver pro jednu entitu; zahrnuje model, DQ, karanténu, PII, historii a idempotentní zápis |
 
 ## README
 
@@ -137,3 +138,8 @@ Obecná šablona pro každý Python notebook (transformace, kontrola, profilová
 `notebook_template.ipynb`, přejmenujte ho na `nb_<layer>_<action>`, připojte Lakehouse a vyplňte ho.
 Commitněte ho přes *Source control*; Fabric ho uloží do `fabric/` jako `<name>.Notebook/notebook-content.py`.
 Notebooky nevytvářejte kopírováním složek `.Notebook` v repozitáři.
+
+**Silver transformace:** pro převod Bronze → Silver použijte specializovanou
+[`notebook_silver_transform_template.ipynb`](notebook_silver_transform_template.ipynb). Jeden notebook
+zaměřte na jednu Silver entitu s výslovně uvedeným zrnem a klíčem. Doplňte pravidla konkrétní entity
+ze standardu Silver, slovníku a datového modelu guildy.
