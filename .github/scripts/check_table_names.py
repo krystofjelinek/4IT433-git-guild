@@ -28,6 +28,7 @@ Použití:  python .github/scripts/check_table_names.py [--config .github/pr-che
 """
 import argparse
 import ast
+import csv
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +72,30 @@ def table_from_path(path: str) -> str:
     return path.split("/")[-1]
 
 
+def delta_path_expression(node: ast.AST, assigns: dict[str, list[ast.AST]],
+                          seen: frozenset[str] = frozenset()) -> str:
+    """Složí známé části cesty a označí části zjišťované až za běhu."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return (delta_path_expression(node.left, assigns, seen)
+                + delta_path_expression(node.right, assigns, seen))
+    if isinstance(node, ast.JoinedStr):
+        return "".join(
+            part.value if isinstance(part, ast.Constant)
+            else delta_path_expression(part.value, assigns, seen)
+            if isinstance(part, ast.FormattedValue) and part.conversion == -1 and part.format_spec is None
+            else "{…}"
+            for part in node.values
+        )
+    if isinstance(node, ast.Name) and node.id in assigns and node.id not in seen:
+        paths = {delta_path_expression(value, assigns, seen | {node.id})
+                 for value in assigns[node.id]}
+        if len(paths) == 1:
+            return paths.pop()
+    return "{…}"
+
+
 def delta_table_path_candidate(node: ast.AST, assigns: dict[str, list[ast.AST]],
                                line: int) -> Candidate:
     """Vytvoří kandidáta pro write_deltalake; z cesty vyčte statický prefix/název."""
@@ -88,7 +113,15 @@ def delta_table_path_candidate(node: ast.AST, assigns: dict[str, list[ast.AST]],
         if candidates and all(c.kind != "unknown" for c in candidates):
             return candidates[0]
         return Candidate(line, "unknown", node.id, "write_deltalake() cesta")
-    return resolve(node, assigns, line, "write_deltalake()")
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        path = delta_path_expression(node, assigns)
+        if re.search(r"(?:^|/)Tables/", path, re.IGNORECASE):
+            name = table_from_path(path)
+            prefix = name.split("{…}")[0]
+            if prefix:
+                kind = "prefix" if "{…}" in name else "literal"
+                return Candidate(line, kind, prefix, "write_deltalake()")
+    return resolve(node, assigns, line, "write_deltalake()")[0]
 
 
 # ---------------------------------------------------------------- Python (AST)
@@ -201,6 +234,56 @@ def scan_regex_fallback(text: str) -> list[Candidate]:
 
 # ---------------------------------------------------------------- SQL buňky
 
+def bronze_config_rows(tree: ast.AST):
+    """Přečte řádky z CONFIG_CSV bez spuštění notebooku."""
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == "CONFIG_CSV" for target in node.targets):
+            continue
+        if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            for row in csv.DictReader(node.value.value.strip().splitlines(), delimiter=";"):
+                yield node.lineno, row
+
+
+def scan_bronze_config_targets(tree: ast.AST) -> list[Candidate]:
+    found = []
+    for line, row in bronze_config_rows(tree):
+        name = (row.get("target") or "").strip()
+        if name and not name.lower().startswith("files/"):
+            found.append(Candidate(line, "literal", name, "CONFIG_CSV: target"))
+    return found
+
+
+def azure_config_targets(tree: ast.AST, config_tree: ast.AST) -> list[str]:
+    """Ověří řetězec přiřazení pro Azure SQL a dohledá jeho cíle v CSV."""
+    expected = (
+        'NOTEBOOK = "nb_bronze_azuresql"',
+        "config = shared.sources(NOTEBOOK, active_only=False)",
+        't = tables[item["source_code"]]',
+        'row, source_code = t["row"], item["source_code"]',
+        'table_name = row["target"]',
+        'bronze_path = f"{shared.tables_root}/{table_name}"',
+    )
+    assigns = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
+    statements = {ast.dump(node) for node in assigns}
+    if any(ast.dump(ast.parse(sample).body[0]) not in statements for sample in expected):
+        return []
+    if not any(
+        len(node.targets) == 1 and ast.unparse(node.targets[0]) == "tables[row['source_code']]"
+        and isinstance(node.value, ast.Dict)
+        and any(
+            isinstance(key, ast.Constant) and key.value == "row"
+            and isinstance(value, ast.Name) and value.id == "row"
+            for key, value in zip(node.value.keys, node.value.values)
+        )
+        for node in assigns
+    ):
+        return []
+    return [(row.get("target") or "").strip() for _, row in bronze_config_rows(config_tree)
+            if row.get("loaded_by") == "nb_bronze_azuresql"]
+
+
 def scan_sql_cells(lines: list[str]) -> list[Candidate]:
     """Fabric ukládá SQL buňky jako řádky '# MAGIC ...'."""
     found = []
@@ -254,6 +337,102 @@ def evaluate(c: Candidate, prefixes: list[str], pattern: re.Pattern, rel: str,
     return None, f"{rel}:{c.line}  {shown}  {c.origin}{suffix}"
 
 
+def scan_shared_bronze_names(path: Path) -> dict[str, str]:
+    """Vyčte pevné názvy z připojení ve sdíleném Bronze notebooku."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return {}
+
+    names: dict[str, list[str | None]] = {}
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef) or cls.name != "BronzeShared":
+            continue
+        for method in cls.body:
+            if not isinstance(method, ast.FunctionDef) or method.name != "connect":
+                continue
+            for node in ast.walk(method):
+                if not isinstance(node, ast.Assign):
+                    continue
+                for target in node.targets:
+                    if ast.unparse(target) not in {"self.config_table", "self.log_table"}:
+                        continue
+                    value = node.value
+                    name = None
+                    if (isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add)
+                            and ast.unparse(value.left) == "self.tables_root"
+                            and isinstance(value.right, ast.Constant)
+                            and isinstance(value.right.value, str)):
+                        suffix = value.right.value
+                        if suffix.startswith("/") and suffix.count("/") == 1 and len(suffix) > 1:
+                            name = suffix[1:]
+                    names.setdefault(target.attr, []).append(name)
+
+    return {attr: values[0] for attr, values in names.items()
+            if values[0] is not None and all(value == values[0] for value in values)}
+
+
+def resolve_shared_bronze_candidate(c: Candidate, receiver: str, names: dict[str, str]) -> Candidate:
+    """Doplní název pouze u rozpoznaného argumentu zápisu přes Delta Lake."""
+    if c.kind != "unknown" or not c.origin.startswith("write_deltalake()"):
+        return c
+    prefix, _, attr = c.value.partition(".")
+    if prefix == receiver and attr in names:
+        return Candidate(c.line, "literal", names[attr], f"{c.origin} přes {c.value}")
+    return c
+
+
+def find_bronze_path_prefix(tree: ast.AST, variable: str, helper: str) -> str | None:
+    """Dohledá pevnou část názvu přes jednoduchou pomocnou funkci notebooku."""
+    definitions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == helper]
+    if len(definitions) != 1:
+        return None
+    body = definitions[0].body
+    if ast.get_docstring(definitions[0]) is not None:
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return):
+        return None
+
+    returned = body[0].value
+    assigns = collect_assignments(tree)
+    paths = []
+    for value in assigns.get(variable, []):
+        if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                and value.func.id == helper and value.args):
+            return None
+        if helper == "table_path":
+            paths.append(returned)
+        elif (helper == "open_delta" and isinstance(returned, ast.Call)
+              and isinstance(returned.func, ast.Name) and returned.func.id == "DeltaTable"
+              and returned.args and definitions[0].args.args
+              and isinstance(returned.args[0], ast.Name)
+              and returned.args[0].id == definitions[0].args.args[0].arg
+              and isinstance(value.args[0], ast.Name)):
+            bindings = assigns.get(value.args[0].id)
+            if not bindings:
+                return None
+            paths.extend(bindings)
+        else:
+            return None
+
+    prefixes = set()
+    for path in paths:
+        if not isinstance(path, ast.JoinedStr) or len(path.values) < 3:
+            return None
+        first = path.values[0]
+        if (not isinstance(first, ast.FormattedValue) or first.conversion != -1
+                or first.format_spec is not None or ast.unparse(first.value) != "shared.tables_root"):
+            return None
+        tail = delta_path_expression(ast.JoinedStr(values=path.values[1:]), {})
+        if not tail.startswith("/") or tail.count("/") != 1 or "{…}" not in tail:
+            return None
+        prefix = tail[1:].split("{…}", 1)[0]
+        if not prefix:
+            return None
+        prefixes.add(prefix)
+    return prefixes.pop() if len(prefixes) == 1 else None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", default=".github/pr-checks.toml")
@@ -272,13 +451,24 @@ def main() -> int:
     findings: list[Finding] = []
     ok: list[str] = []
     notebooks = sorted(scan_dir.rglob("notebook-content.py"))
+    shared_notebook = scan_dir / "team_folder/bronze/nb_bronze_shared.Notebook/notebook-content.py"
+    shared_names = scan_shared_bronze_names(shared_notebook)
+    config_path = shared_notebook.parent.parent / "nb_bronze_setup.Notebook" / "notebook-content.py"
+    try:
+        config_tree = ast.parse(re.sub(r"^%run ", "# %run ", config_path.read_text(encoding="utf-8"), flags=re.M))
+    except (OSError, SyntaxError):
+        config_tree = None
 
     for path in notebooks:
         rel = repo_relative(path)
         text = path.read_text(encoding="utf-8")
         lines = text.splitlines()
+        tree = None
         try:
-            candidates = scan_python(ast.parse(text))
+            tree = ast.parse(text)
+            candidates = scan_python(tree)
+            if path.parent.name == "nb_bronze_setup.Notebook":
+                candidates += scan_bronze_config_targets(tree)
         except SyntaxError as e:
             findings.append(Finding("warning",
                                     f"Soubor nejde zparsovat ({e.msg}, ř. {e.lineno}); názvy tabulek "
@@ -286,7 +476,42 @@ def main() -> int:
             candidates = scan_regex_fallback(text)
         candidates += scan_sql_cells(lines)
 
+        receiver = None
+        if path == shared_notebook:
+            receiver = "self"
+        elif path.parent.parent == shared_notebook.parent.parent and any(
+            re.fullmatch(r"\s*(?:#\s*)?%run\s+nb_bronze_shared\s*", line) for line in lines
+        ):
+            receiver = "shared"
+
+        helper_checks = {
+            "nb_bronze_gtfs.Notebook": ("path", "table_path"),
+            "nb_bronze_fabricsql_convert.Notebook": ("target", "open_delta"),
+        }
+        check = helper_checks.get(path.parent.name)
+        helper_prefix = find_bronze_path_prefix(tree, *check) if tree is not None and receiver == "shared" and check else None
+
+        if (path.parent.name == "nb_bronze_azuresql.Notebook" and receiver == "shared"
+                and tree is not None and config_tree is not None):
+            targets = azure_config_targets(tree, config_tree)
+            if targets:
+                expanded = []
+                for c in candidates:
+                    if c.kind == "unknown" and c.value == "bronze_path" and c.origin.startswith("write_deltalake()"):
+                        expanded.extend(
+                            Candidate(c.line, "literal", name, "write_deltalake() přes CONFIG_CSV: target (Azure SQL)")
+                            for name in targets
+                        )
+                    else:
+                        expanded.append(c)
+                candidates = expanded
+
         for c in sorted(candidates, key=lambda c: c.line):
+            if (helper_prefix and c.kind == "unknown" and c.value == check[0]
+                    and c.origin.startswith("write_deltalake()")):
+                c = Candidate(c.line, "prefix", helper_prefix, f"{c.origin} přes {check[1]}()")
+            if receiver is not None:
+                c = resolve_shared_bronze_candidate(c, receiver, shared_names)
             finding, ok_line = evaluate(c, prefixes, pattern, rel, lines)
             if finding:
                 findings.append(finding)
