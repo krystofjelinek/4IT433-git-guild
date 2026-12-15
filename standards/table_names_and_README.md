@@ -12,15 +12,17 @@ Pravidla jsou v jednom konfiguračním souboru `.github/pr-checks.toml`. Změnu 
 
 | Zápis | Příklad |
 |---|---|
-| Python zápis tabulky | `.saveAsTable("bronze_platba")`, `.toTable(...)`, `.tableName(...)` |
-| Zápis do složky Tables | `.save("Tables/bronze_platba")` |
-| Delta Lake zápis přes Python | `write_deltalake(".../Tables/dbo/bronze_platba", data)` |
+| Delta Lake zápis přes Python (doporučený) | `write_deltalake(".../Tables/dbo/bronze_platba", data)` |
 | SQL API v Pythonu | `.sql("CREATE TABLE bronze_platba ...")` |
 | SQL buňka | `CREATE [OR REPLACE] TABLE ...`, `CREATE MATERIALIZED LAKE VIEW ...` |
+| Spark zápis tabulky | `.saveAsTable("bronze_platba")`, `.toTable(...)`, `.tableName(...)` |
+| Spark zápis do složky Tables | `.save("Tables/bronze_platba")` |
+
+Spark je v projektu zakázaný. Spark zápisy skript dál pozná a ověří u nich název, navíc u nich hlásí varování, ať je tým převede na Python notebook a `write_deltalake()`. Varování jde vypnout v `pr-checks.toml` volbou `warn_spark = false`.
 
 **Pravidla.**
 
-1. Název začíná prefixem vrstvy: `bronze_`, `silver_`. Prefix `log_` pro technické tabulky (log běhů) je návrh, o kterém rozhodne guilda.
+1. Název začíná prefixem vrstvy: `bronze_`, `silver_`. Technické tabulky mají prefix `meta_` podle Standardu guildy Bronze 2.2 (`meta_ingest_log`, `meta_ingest_config`). Dřívější návrh `log_` se nepoužívá.
 2. Název obsahuje jen malá písmena, číslice a podtržítka.
 3. Schéma a lakehouse v názvu se ignorují: `lh_team_25.dbo.silver_platba` se posuzuje jako `silver_platba`.
 
@@ -30,8 +32,12 @@ Pravidla jsou v jednom konfiguračním souboru `.github/pr-checks.toml`. Změnu 
 |---|---|
 | `"silver_platba"` | ověří se celý název |
 | `f"silver_{name}"` | ověří se pevný začátek `silver_` |
-| `target = f"bronze_{t}"` a pak `saveAsTable(target)` | skript dohledá přiřazení ve stejném souboru |
-| `saveAsTable(table_name)`, kde `table_name` je parametr funkce | nejde ověřit, **varování** |
+| `target = f"bronze_{t}"` a pak `write_deltalake(f"{TABLES}/{target}", df)` | skript dohledá přiřazení ve stejném souboru |
+| `TABLES + "/" + "bronze_platba"`, `os.path.join(TABLES, name)`, `Path(TABLES) / name` | skript cestu složí ze známých částí, název tabulky je její poslední část |
+| `base + name`, kde `base` je neznámá cesta (např. z `notebookutils`) | název se vezme z pevného konce cesty |
+| `for t in ["bronze_a", "bronze_b"]:` a zápis s `t` | ověří se každá hodnota ze seznamu |
+| `def uloz(df, nazev): write_deltalake(TABLES + nazev, df)` | skript dohledá volání `uloz(...)` ve stejném souboru a ověří název z každého volání |
+| název z výsledku funkce nebo ze vstupu, který v souboru není | nejde ověřit, **varování** |
 
 Doporučení pro squady: název tabulky vždy skládejte jako řetězec nebo f-string, který začíná prefixem vrstvy. Pak ho kontrola umí ověřit.
 

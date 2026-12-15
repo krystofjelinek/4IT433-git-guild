@@ -7,8 +7,8 @@
 scan_dir = "fabric"
 
 # Povolené prefixy podle vrstvy. bronze_ a silver_ jsou ze zadání guildy.
-# log_ je návrh pro technické tabulky (log běhů); o jeho přijetí rozhoduje guilda.
-allowed_prefixes = ["bronze_", "silver_", "log_"]
+# meta_ mají technické tabulky podle Standardu guildy Bronze 2.2 (meta_ingest_log, meta_ingest_config).
+allowed_prefixes = ["bronze_", "silver_", "meta_"]
 
 # Celý název tabulky: jen malá písmena, číslice a podtržítka.
 name_pattern = "^[a-z][a-z0-9_]*$"
@@ -16,6 +16,10 @@ name_pattern = "^[a-z][a-z0-9_]*$"
 # true = i název, který nejde ověřit staticky (např. saveAsTable(promenna)), shodí kontrolu.
 # false = takový případ je jen varování.
 strict = false
+
+# true = zápis přes Spark API (saveAsTable, toTable, .save) se hlásí jako varování,
+# protože Spark je v projektu zakázaný. Název tabulky se u něj ověřuje i tak.
+warn_spark = true
 
 [readme]
 path = "README.md"
